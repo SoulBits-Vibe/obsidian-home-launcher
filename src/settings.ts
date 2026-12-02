@@ -65,6 +65,23 @@ function buttonKey(action: HomeAction, field: ButtonField): string {
 }
 
 export class HomeSettingTab extends PluginSettingTab {
+	/**
+	 * Page names held fixed while a button's label is being edited, by action id.
+	 * Obsidian identifies a sub-page by its name, so renaming the page that is
+	 * open (every keystroke calls update()) leaves the settings pane blank.
+	 * Released once the user is off the page: when the page's rows are torn
+	 * down without being drawn again (see watchPageExit), whenever Obsidian
+	 * builds the definitions itself, or on any list-level change, which can
+	 * only be made from the list itself.
+	 */
+	private frozenPageNames = new Map<string, string>();
+
+	/** True while this tab is rebuilding after its own edit. */
+	private rebuilding = false;
+
+	/** Bumped on every render of a button page's last row, by action id. */
+	private pageRenders = new Map<string, number>();
+
 	constructor(
 		app: App,
 		private plugin: HomeLauncherPlugin,
@@ -105,14 +122,19 @@ export class HomeSettingTab extends PluginSettingTab {
 		const match = BUTTON_KEY.exec(key);
 		if (match) {
 			const action = this.s.actions.find((a) => a.id === match[1]);
-			if (action) this.applyButtonField(action, match[2] as ButtonField, value);
+			if (action) {
+				if (match[2] === "label" && !this.frozenPageNames.has(action.id)) {
+					this.frozenPageNames.set(action.id, this.pageName(action));
+				}
+				this.applyButtonField(action, match[2] as ButtonField, value);
+			}
 		} else {
 			(this.s as unknown as Record<string, unknown>)[key] = value;
 		}
 
 		await this.plugin.saveSettings();
 		// Re-evaluate every visible/disabled predicate against the new state.
-		this.update();
+		this.rebuild();
 	}
 
 	private applyButtonField(action: HomeAction, field: ButtonField, value: unknown): void {
@@ -137,15 +159,31 @@ export class HomeSettingTab extends PluginSettingTab {
 		}
 	}
 
+	/**
+	 * update() for our own edits. Any other build of the definitions comes from
+	 * Obsidian opening the tab, which is when frozen page names are released.
+	 */
+	private rebuild(): void {
+		this.rebuilding = true;
+		try {
+			this.update();
+		} finally {
+			this.rebuilding = false;
+		}
+	}
+
 	/** Persist and re-render after a change made outside a control. */
 	private save(): void {
+		// Only reachable from the button list, so no button page is open.
+		this.frozenPageNames.clear();
 		void this.plugin.saveSettings();
-		this.update();
+		this.rebuild();
 	}
 
 	// ── Definitions ───────────────────────────────────────────────────────
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
+		if (!this.rebuilding) this.frozenPageNames.clear();
 		return [
 			this.appearancePage(),
 			this.searchPage(),
@@ -511,13 +549,72 @@ export class HomeSettingTab extends PluginSettingTab {
 			},
 		];
 
+		items.push({
+			name: "Delete button",
+			desc: "Remove this button from the home page for good.",
+			render: (setting) => {
+				const exitWatch = this.watchPageExit(action);
+				let armed = false;
+				setting.addButton((b) =>
+					b
+						.setButtonText("Delete")
+						.setDestructive()
+						.onClick(() => {
+							// Second click confirms, so a stray click can't lose a button.
+							if (!armed) {
+								armed = true;
+								b.setButtonText("Click again to delete");
+								return;
+							}
+							this.deleteButton(action, setting.settingEl);
+						}),
+				);
+				return exitWatch;
+			},
+		});
+
 		return {
 			type: "page",
-			name: action.label || "Untitled button",
+			name: this.frozenPageNames.get(action.id) ?? this.pageName(action),
 			displayValue: () => ACTION_KIND_LABELS[action.kind],
 			status: () => (action.enabled === false ? "warning" : null),
 			items,
 		};
+	}
+
+	/**
+	 * Delete a button from inside its own page. Obsidian has no API to leave a
+	 * sub-page, and rebuilding while the deleted page is open blanks the pane
+	 * (see frozenPageNames), so step back to the list first via the page's own
+	 * back control, then remove the button.
+	 */
+	private deleteButton(action: HomeAction, fromEl: HTMLElement): void {
+		findBackControl(fromEl)?.click();
+		this.s.actions = this.s.actions.filter((a) => a.id !== action.id);
+		this.save();
+	}
+
+	/**
+	 * Called when a button page's last row renders; returns its cleanup. If the
+	 * row is torn down and not drawn again on the next tick, the user has left
+	 * the page, so release its frozen name and rebuild so the list shows the
+	 * new label. A teardown followed by a redraw is just our own rebuild.
+	 */
+	private watchPageExit(action: HomeAction): () => void {
+		const seq = (this.pageRenders.get(action.id) ?? 0) + 1;
+		this.pageRenders.set(action.id, seq);
+
+		return () => {
+			window.setTimeout(() => {
+				if (this.pageRenders.get(action.id) !== seq) return;
+				if (!this.frozenPageNames.delete(action.id)) return;
+				this.rebuild();
+			}, 0);
+		};
+	}
+
+	private pageName(action: HomeAction): string {
+		return action.label || "Untitled button";
 	}
 
 	private commandOptions(): Record<string, string> {
@@ -697,4 +794,21 @@ export class HomeSettingTab extends PluginSettingTab {
 			],
 		};
 	}
+}
+
+/**
+ * The back control in the titlebar of the settings page containing `el`.
+ * A SettingPage is a root holding a titlebar and a content container, so walk
+ * up until an ancestor has a titlebar child, then take its first clickable.
+ */
+function findBackControl(el: HTMLElement): HTMLElement | null {
+	for (let node = el.parentElement; node; node = node.parentElement) {
+		const titlebar = Array.from(node.children).find((c) => /titlebar/.test(c.className));
+		if (titlebar) {
+			return titlebar.querySelector<HTMLElement>(
+				"[aria-label='Back'], .clickable-icon, button, [role='button']",
+			);
+		}
+	}
+	return null;
 }
