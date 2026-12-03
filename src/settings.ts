@@ -1,5 +1,6 @@
 import {
 	App,
+	type ExtraButtonComponent,
 	PluginSettingTab,
 	type SettingDefinitionItem,
 	type SettingDefinitionList,
@@ -11,7 +12,7 @@ import type HomeLauncherPlugin from "./main";
 import { ActionRunner } from "./actions";
 import type { ActionKind, BlockLayout, HomeAction, HomeSettings } from "./types";
 
-const ACTION_KIND_LABELS: Record<ActionKind, string> = {
+export const ACTION_KIND_LABELS: Record<ActionKind, string> = {
 	"new-note": "Create new page",
 	"quick-capture": "Quick capture",
 	command: "Run a command",
@@ -22,12 +23,12 @@ const ACTION_KIND_LABELS: Record<ActionKind, string> = {
 };
 
 /** Kinds that need no target — the action is fully described by its kind. */
-const TARGETLESS: ActionKind[] = ["new-note", "quick-capture"];
+export const TARGETLESS: ActionKind[] = ["new-note", "quick-capture"];
 
 /** Kinds whose target gets a dedicated picker rather than a free text field. */
-const PICKER_KINDS: ActionKind[] = ["command", "file", "folder"];
+export const PICKER_KINDS: ActionKind[] = ["command", "file", "folder"];
 
-const TARGET_PLACEHOLDERS: Record<ActionKind, string> = {
+export const TARGET_PLACEHOLDERS: Record<ActionKind, string> = {
 	"new-note": "",
 	"quick-capture": "",
 	command: "",
@@ -170,6 +171,12 @@ export class HomeSettingTab extends PluginSettingTab {
 		} finally {
 			this.rebuilding = false;
 		}
+	}
+
+	/** Rebuild after the buttons were changed from the home page. */
+	syncFromOutside(): void {
+		this.frozenPageNames.clear();
+		this.rebuild();
 	}
 
 	/** Persist and re-render after a change made outside a control. */
@@ -550,6 +557,43 @@ export class HomeSettingTab extends PluginSettingTab {
 		];
 
 		items.push({
+			name: "Position",
+			desc: "Order of the button on the home page.",
+			aliases: ["order", "reorder", "move"],
+			render: (setting) => {
+				const show = () => {
+					const index = this.s.actions.indexOf(action);
+					const last = this.s.actions.length - 1;
+					setting.setDesc(`${index + 1} of ${last + 1} on the home page.`);
+					up.setDisabled(index <= 0);
+					down.setDisabled(index >= last);
+				};
+				let up!: ExtraButtonComponent;
+				let down!: ExtraButtonComponent;
+				setting
+					.addExtraButton((b) => {
+						up = b
+							.setIcon("arrow-up")
+							.setTooltip("Move up")
+							.onClick(() => {
+								this.moveButton(action, -1);
+								show();
+							});
+					})
+					.addExtraButton((b) => {
+						down = b
+							.setIcon("arrow-down")
+							.setTooltip("Move down")
+							.onClick(() => {
+								this.moveButton(action, 1);
+								show();
+							});
+					});
+				show();
+			},
+		});
+
+		items.push({
 			name: "Delete button",
 			desc: "Remove this button from the home page for good.",
 			render: (setting) => {
@@ -588,6 +632,21 @@ export class HomeSettingTab extends PluginSettingTab {
 	 * (see frozenPageNames), so step back to the list first via the page's own
 	 * back control, then remove the button.
 	 */
+	/**
+	 * Move a button one place from inside its own page. Obsidian draws no drag
+	 * handles on list rows that open a page, so onReorder alone is unreachable.
+	 * Not save(): that releases frozen page names, and this page stays open.
+	 */
+	private moveButton(action: HomeAction, step: -1 | 1): void {
+		const from = this.s.actions.indexOf(action);
+		const to = from + step;
+		if (from < 0 || to < 0 || to >= this.s.actions.length) return;
+		this.s.actions.splice(from, 1);
+		this.s.actions.splice(to, 0, action);
+		void this.plugin.saveSettings();
+		this.rebuild();
+	}
+
 	private deleteButton(action: HomeAction, fromEl: HTMLElement): void {
 		findBackControl(fromEl)?.click();
 		this.s.actions = this.s.actions.filter((a) => a.id !== action.id);

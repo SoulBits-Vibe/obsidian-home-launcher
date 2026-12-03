@@ -1,5 +1,6 @@
 import {
 	ItemView,
+	Menu,
 	Notice,
 	Platform,
 	TFile,
@@ -17,6 +18,7 @@ import {
 	type MatchSource,
 } from "./search";
 import { ActionRunner } from "./actions";
+import { ButtonEditModal, ConfirmDeleteModal } from "./button-modal";
 import { parseQuotes, pickQuote, type Quote } from "./quotes";
 import type HomeLauncherPlugin from "./main";
 
@@ -63,6 +65,9 @@ export class HomeView extends ItemView {
 
 	/** Dropdown blocks the user has opened, by title. Closed by default. */
 	private openBlocks = new Set<string>();
+
+	/** Id of the button being dragged on the home page, if any. */
+	private draggingId: string | null = null;
 
 	private quotes: Quote[] = [];
 	private quoteOffset = 0;
@@ -559,7 +564,155 @@ export class HomeView extends ItemView {
 				btn.createSpan({ cls: "home-launcher-action-label", text: action.label });
 			}
 			btn.addEventListener("click", () => void this.runAction(action));
+			btn.addEventListener("contextmenu", (evt) => {
+				evt.preventDefault();
+				this.showActionMenu(action, evt);
+			});
+			// Touch screens can't drag reliably; they reorder from the menu.
+			if (!Platform.isMobile) this.makeDraggable(btn, action);
 		}
+	}
+
+	// ── Editing buttons from the home page ────────────────────────────────
+
+	private showActionMenu(action: HomeAction, evt: MouseEvent): void {
+		const visible = this.visibleActions();
+		const index = visible.indexOf(action);
+		const menu = new Menu();
+
+		menu.addItem((item) =>
+			item
+				.setTitle("Edit…")
+				.setIcon("pencil")
+				.onClick(() => {
+					new ButtonEditModal(this.app, action, false, (edited) => {
+						Object.assign(action, edited);
+						void this.plugin.saveButtons();
+					}).open();
+				}),
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle("Move left")
+				.setIcon("arrow-left")
+				.setDisabled(index <= 0)
+				.onClick(() => { this.moveAction(action, visible[index - 1], true); }),
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle("Move right")
+				.setIcon("arrow-right")
+				.setDisabled(index >= visible.length - 1)
+				.onClick(() => { this.moveAction(action, visible[index + 1], false); }),
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle("Hide")
+				.setIcon("eye-off")
+				.onClick(() => {
+					action.enabled = false;
+					void this.plugin.saveButtons();
+					new Notice(`"${action.label}" is hidden. Show it again under Settings → Buttons.`);
+				}),
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle("Delete…")
+				.setIcon("trash-2")
+				.setWarning(true)
+				.onClick(() => {
+					new ConfirmDeleteModal(this.app, action.label, () => {
+						const actions = this.plugin.settings.actions;
+						actions.splice(actions.indexOf(action), 1);
+						void this.plugin.saveButtons();
+					}).open();
+				}),
+		);
+		menu.addSeparator();
+		menu.addItem((item) =>
+			item
+				.setTitle("Add button…")
+				.setIcon("plus")
+				.onClick(() => { this.addActionAfter(action); }),
+		);
+		menu.showAtMouseEvent(evt);
+	}
+
+	private addActionAfter(anchor: HomeAction): void {
+		const draft: HomeAction = {
+			id: `act-${Date.now().toString(36)}`,
+			label: "",
+			icon: "circle",
+			kind: "command",
+			target: "",
+			enabled: true,
+		};
+		new ButtonEditModal(this.app, draft, true, (created) => {
+			const actions = this.plugin.settings.actions;
+			actions.splice(actions.indexOf(anchor) + 1, 0, created);
+			void this.plugin.saveButtons();
+		}).open();
+	}
+
+	private visibleActions(): HomeAction[] {
+		return this.plugin.settings.actions.filter((a) => a.enabled !== false);
+	}
+
+	/**
+	 * Put `action` just before or after `target` in the full list. Buttons
+	 * hidden from the home page keep their place relative to the others.
+	 */
+	private moveAction(action: HomeAction, target: HomeAction | undefined, before: boolean): void {
+		if (!target || target === action) return;
+		const actions = this.plugin.settings.actions;
+		actions.splice(actions.indexOf(action), 1);
+		const at = actions.indexOf(target);
+		actions.splice(before ? at : at + 1, 0, action);
+		void this.plugin.saveButtons();
+	}
+
+	/**
+	 * Drag a button onto another to reorder. The browser only starts a drag
+	 * once the pointer moves, so plain clicks still run the button. The drop
+	 * side follows the pointer: left half of the target drops before it.
+	 */
+	private makeDraggable(btn: HTMLElement, action: HomeAction): void {
+		btn.draggable = true;
+		const clearMarker = () => { btn.removeClasses(["is-drop-before", "is-drop-after"]); };
+		const dropsBefore = (evt: DragEvent) => {
+			const rect = btn.getBoundingClientRect();
+			return evt.clientX < rect.left + rect.width / 2;
+		};
+
+		btn.addEventListener("dragstart", (evt) => {
+			this.draggingId = action.id;
+			btn.addClass("is-dragging");
+			if (evt.dataTransfer) {
+				evt.dataTransfer.effectAllowed = "move";
+				evt.dataTransfer.setData("text/plain", action.label);
+			}
+		});
+		btn.addEventListener("dragend", () => {
+			this.draggingId = null;
+			btn.removeClass("is-dragging");
+		});
+		btn.addEventListener("dragover", (evt) => {
+			// Ignore anything that isn't one of our buttons, such as a dragged file.
+			if (!this.draggingId || this.draggingId === action.id) return;
+			evt.preventDefault();
+			if (evt.dataTransfer) evt.dataTransfer.dropEffect = "move";
+			const before = dropsBefore(evt);
+			btn.toggleClass("is-drop-before", before);
+			btn.toggleClass("is-drop-after", !before);
+		});
+		btn.addEventListener("dragleave", clearMarker);
+		btn.addEventListener("drop", (evt) => {
+			clearMarker();
+			const dragged = this.plugin.settings.actions.find((a) => a.id === this.draggingId);
+			if (!dragged || dragged === action) return;
+			evt.preventDefault();
+			this.moveAction(dragged, action, dropsBefore(evt));
+		});
 	}
 
 	private async runAction(action: HomeAction): Promise<void> {

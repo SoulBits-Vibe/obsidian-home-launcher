@@ -707,3 +707,29 @@
 		grid-template-columns: 1fr;
 	}
 }
+
+/* ── Editing buttons from the home page ────────────────────────────── */
+
+.home-launcher-action.is-dragging {
+	opacity: 0.4;
+}
+
+.home-launcher-action.is-drop-before {
+	box-shadow: -3px 0 0 var(--interactive-accent);
+}
+
+.home-launcher-action.is-drop-after {
+	box-shadow: 3px 0 0 var(--interactive-accent);
+}
+
+.home-launcher-icon-preview {
+	display: flex;
+	align-items: center;
+	color: var(--text-muted);
+}
+
+.home-launcher-icon-suggestion {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}

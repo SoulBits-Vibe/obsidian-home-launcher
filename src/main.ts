@@ -11,6 +11,7 @@ import { ActionRunner } from "./actions";
 
 export default class HomeLauncherPlugin extends Plugin {
 	settings: HomeSettings = structuredClone(DEFAULT_SETTINGS);
+	private settingTab!: HomeSettingTab;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -24,7 +25,8 @@ export default class HomeLauncherPlugin extends Plugin {
 			display: "Home Launcher",
 			defaultMod: false,
 		});
-		this.addSettingTab(new HomeSettingTab(this.app, this));
+		this.settingTab = new HomeSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
 
 		this.addRibbonIcon("house", "Open home page", () => void this.openHome(false));
 
@@ -148,6 +150,17 @@ export default class HomeLauncherPlugin extends Plugin {
 		// structuredClone keeps nested defaults (actions, recentsStore) from being
 		// shared by reference with DEFAULT_SETTINGS and mutated in place.
 		this.settings = Object.assign(structuredClone(DEFAULT_SETTINGS), saved ?? {});
+	}
+
+	/**
+	 * Save a change made to the buttons from the home page, then redraw at once
+	 * (no debounce: the user is looking at the result) and bring the settings
+	 * list in line, since Obsidian keeps showing its last build otherwise.
+	 */
+	async saveButtons(): Promise<void> {
+		await this.saveSettings({ refresh: false });
+		this.refreshViews();
+		this.settingTab.syncFromOutside();
 	}
 
 	private refreshTimer: number | null = null;
