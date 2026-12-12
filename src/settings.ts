@@ -840,12 +840,42 @@ export class HomeSettingTab extends PluginSettingTab {
 							control: { type: "text", key: "captureHeading", placeholder: "Log" },
 						},
 						{
-							name: "Quick capture format",
-							desc: "Supports {{text}}, {{time}} and {{date}}.",
+							name: "Time format",
+							desc: "How the time looks in each capture.",
+							control: {
+								type: "dropdown",
+								key: "captureTimeFormat",
+								options: {
+									"h:mm A": "12-hour (2:05 PM)",
+									"h:mm a": "12-hour lowercase (2:05 pm)",
+									"HH:mm": "24-hour (14:05)",
+								},
+							},
+						},
+						{
+							name: "Date format",
+							desc: "How the date looks, if your capture line includes it.",
+							control: {
+								type: "dropdown",
+								key: "captureDateFormat",
+								options: {
+									"YYYY-MM-DD": "2026-12-12",
+									"MMM D, YYYY": "Dec 12, 2026",
+									"D MMM YYYY": "12 Dec 2026",
+									"MM/DD/YYYY": "12/12/2026",
+									"ddd, MMM D": "Sat, Dec 12",
+								},
+							},
+						},
+						{
+							name: "Capture line",
+							desc:
+								"What each capture looks like. {{time}} is the time, {{date}} is the date, " +
+								"and {{text}} is what you typed. The default works for most people.",
 							control: {
 								type: "text",
 								key: "quickCaptureFormat",
-								placeholder: "- {{time}} {{text}}",
+								placeholder: "- {{time}}: {{text}}",
 							},
 						},
 					],

@@ -132,6 +132,10 @@ export interface HomeSettings {
 	/** Optional heading to append under, e.g. "Log". Empty appends at the end. */
 	captureHeading: string;
 	quickCaptureFormat: string;
+	/** Moment format {{time}} uses when the line format gives none. */
+	captureTimeFormat: string;
+	/** Moment format {{date}} uses when the line format gives none. */
+	captureDateFormat: string;
 }
 
 export const DEFAULT_SETTINGS: HomeSettings = {
@@ -209,5 +213,7 @@ export const DEFAULT_SETTINGS: HomeSettings = {
 	captureTarget: "daily",
 	quickCaptureFile: "",
 	captureHeading: "",
-	quickCaptureFormat: "- {{time}} {{text}}",
+	quickCaptureFormat: "- {{time}}: {{text}}",
+	captureTimeFormat: "HH:mm",
+	captureDateFormat: "YYYY-MM-DD",
 };

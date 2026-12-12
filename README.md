@@ -62,7 +62,7 @@ template. If the community Periodic Notes plugin is on with daily notes enabled,
 are used; otherwise the core Daily Notes plugin's. Optionally targets a named heading, adding entries at the end of that
 section so they stay in order. Or point it at any single file instead.
 
-Supports `{{text}}`, `{{time}}` and `{{date}}` in the line format.
+Supports `{{text}}`, `{{time}}` and `{{date}}` in the capture line. Pick 12-hour or 24-hour time, and a date style, from the Time format and Date format dropdowns. For anything else, put a [Moment format](https://momentjs.com/docs/#/displaying/format/) after a colon, such as `{{time:h:mm A}}`.
 
 To capture some other way, such as a Templater template, add a **Run a command** button that
 runs that command instead.

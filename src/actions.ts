@@ -119,10 +119,23 @@ export class ActionRunner {
 
 	quickCapture(): void {
 		new QuickCaptureModal(this.app, this.captureTargetPath(), async (text) => {
-			const line = this.settings.quickCaptureFormat
-				.replace(/\{\{text\}\}/g, text)
-				.replace(/\{\{time\}\}/g, now().format("HH:mm"))
-				.replace(/\{\{date\}\}/g, now().format("YYYY-MM-DD"));
+			// One pass, so a {{time}} typed inside the captured text stays literal.
+			// {{time}} and {{date}} follow the Time/Date format dropdowns, or an
+			// optional Moment format after a colon, such as {{time:h:mm A}}.
+			const stamp = now();
+			const line = this.settings.quickCaptureFormat.replace(
+				/\{\{(text|time|date)(?::([^}]+))?\}\}/g,
+				(_m, token: string, fmt?: string) => {
+					if (token === "text") return text;
+					const custom = fmt?.trim();
+					if (custom) return stamp.format(custom);
+					return stamp.format(
+						token === "time"
+							? this.settings.captureTimeFormat || "HH:mm"
+							: this.settings.captureDateFormat || "YYYY-MM-DD",
+					);
+				},
+			);
 
 			const file = await this.resolveCaptureFile();
 			await this.appendLine(file, line, this.settings.captureHeading.trim());
