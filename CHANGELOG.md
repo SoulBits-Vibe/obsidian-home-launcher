@@ -16,6 +16,8 @@
 - Search and recent files now skip files in Obsidian's **Excluded files** setting, like core
   search does. Turn this off under Search → Skip excluded files.
 - Time and date format settings only appear when your capture line uses them.
+- Settings follow your notes. Move or rename the quote note, capture file, logo image, new page
+  folder, or a button's file or folder, and Home Launcher updates itself to match.
 
 ### Fixed
 - When quick capture creates today's daily note, template placeholders such as `{{date}}`,

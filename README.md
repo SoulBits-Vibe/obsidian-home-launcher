@@ -110,6 +110,9 @@ install and enable Omnisearch separately, then choose it under **Search → Sear
 Home Launcher does not bundle or install Omnisearch; if it is unavailable, search falls back
 to the built-in engine.
 
+Settings follow your files: move or rename a note or folder that a setting or button points
+at, and Home Launcher updates it, the way Obsidian updates links.
+
 Built on Obsidian's declarative settings API, so every setting is **findable from Obsidian's
 own settings search**, and paths use real file and folder pickers instead of typed-out text.
 

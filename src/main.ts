@@ -1,4 +1,4 @@
-import { Plugin, WorkspaceLeaf } from "obsidian";
+import { Plugin, WorkspaceLeaf, normalizePath } from "obsidian";
 import {
 	DEFAULT_SETTINGS,
 	HOME_VIEW_TYPE,
@@ -64,7 +64,12 @@ export default class HomeLauncherPlugin extends Plugin {
 		);
 
 		// Keep the blocks honest when files move or disappear.
-		this.registerEvent(this.app.vault.on("rename", () => { this.refreshBlocks(); }));
+		this.registerEvent(
+			this.app.vault.on("rename", (file, oldPath) => {
+				void this.followRename(file.path, oldPath);
+				this.refreshBlocks();
+			}),
+		);
 		this.registerEvent(this.app.vault.on("delete", () => { this.refreshBlocks(); }));
 
 		this.registerEvent(
@@ -144,6 +149,45 @@ export default class HomeLauncherPlugin extends Plugin {
 	}
 
 	// ── Settings ──────────────────────────────────────────────────────────
+
+	/**
+	 * Keeps settings pointing at the right place when a note or folder they
+	 * name is moved or renamed, the way Obsidian updates links. A moved folder
+	 * also carries along any setting that points inside it.
+	 */
+	private async followRename(newPath: string, oldPath: string): Promise<void> {
+		const moved = (value: string): string | null => {
+			const current = normalizePath(value.trim());
+			if (!value.trim()) return null;
+			// Capture file may be typed without its extension.
+			if (current === oldPath || `${current}.md` === oldPath) return newPath;
+			if (current.startsWith(`${oldPath}/`)) return newPath + current.slice(oldPath.length);
+			return null;
+		};
+
+		const s = this.settings;
+		let changed = false;
+		for (const key of ["quoteFile", "logoImagePath", "quickCaptureFile", "newNoteFolder"] as const) {
+			const next = moved(s[key]);
+			if (next !== null) {
+				s[key] = next;
+				changed = true;
+			}
+		}
+		for (const action of s.actions) {
+			if (action.kind !== "file" && action.kind !== "folder") continue;
+			const next = moved(action.target);
+			if (next !== null) {
+				action.target = next;
+				changed = true;
+			}
+		}
+
+		if (!changed) return;
+		await this.saveSettings({ refresh: false });
+		this.refreshViews();
+		this.settingTab.syncFromOutside();
+	}
 
 	async loadSettings(): Promise<void> {
 		// loadData() is untyped, so narrow it before merging rather than letting
