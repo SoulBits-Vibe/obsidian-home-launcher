@@ -729,9 +729,9 @@ export class HomeView extends ItemView {
 
 	private renderRecents(parent: HTMLElement): void {
 		const s = this.plugin.settings;
-		const files = s.recentsStore
-			.map((entry) => this.app.vault.getAbstractFileByPath(entry.path))
-			.filter((f): f is TFile => f instanceof TFile)
+		const files = this.app.workspace.getLastOpenFiles()
+			.map((path) => this.app.vault.getFileByPath(path))
+			.filter((file): file is TFile => file !== null && (!s.markdownOnly || file.extension === "md"))
 			.slice(0, s.maxRecents);
 
 		const layout = s.recentsLayout;

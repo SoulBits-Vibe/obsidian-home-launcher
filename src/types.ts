@@ -52,11 +52,6 @@ export type BlockLayout = "list" | "cards" | "pills" | "dropdown";
 /** "daily" holds one quote steady all day; "random" changes on every open. */
 export type QuoteRotation = "daily" | "random";
 
-export interface RecentFile {
-	path: string;
-	timestamp: number;
-}
-
 export type ColorSource = "default" | "accent" | "custom";
 export type FontChoice = "interface" | "text" | "monospace";
 export type ActionStyle = "pill" | "icon" | "card";
@@ -111,8 +106,6 @@ export interface HomeSettings {
 	showRecents: boolean;
 	maxRecents: number;
 	recentsLayout: BlockLayout;
-	storeRecents: boolean;
-	recentsStore: RecentFile[];
 
 	showBookmarks: boolean;
 	maxBookmarks: number;
@@ -197,8 +190,6 @@ export const DEFAULT_SETTINGS: HomeSettings = {
 	showRecents: true,
 	maxRecents: 8,
 	recentsLayout: "list",
-	storeRecents: true,
-	recentsStore: [],
 
 	showBookmarks: true,
 	maxBookmarks: 8,

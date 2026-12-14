@@ -733,3 +733,26 @@
 	align-items: center;
 	gap: var(--size-4-2);
 }
+
+/* Keep the launcher scroll area inside the Obsidian workspace. */
+.is-mobile .mod-root .workspace-leaf-content[data-type="home-launcher-view"] > .view-content {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* Phone navigation can be positioned over the workspace. */
+.is-phone:is(.is-floating-nav, .auto-full-screen):not(.is-hidden-nav)
+  .mod-root .workspace-leaf-content[data-type="home-launcher-view"] > .view-content {
+  margin-top: calc(var(--view-header-top-offset) + var(--view-header-height) + var(--size-4-2));
+  margin-bottom: max(0px, calc(var(--navbar-height) - var(--keyboard-height)));
+}
+
+.is-phone.is-floating-nav:not(.is-hidden-nav)
+  .mod-root .workspace-leaf-content[data-type="home-launcher-view"] > .view-content {
+  margin-bottom: max(0px, calc(var(--navbar-height) + var(--navbar-bottom-offset) - var(--keyboard-height)));
+}
+
+.is-phone.is-hidden-nav
+  .mod-root .workspace-leaf-content[data-type="home-launcher-view"] > .view-content {
+  margin-top: 0;
+}
