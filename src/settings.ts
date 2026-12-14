@@ -699,8 +699,9 @@ export class HomeSettingTab extends PluginSettingTab {
 						{ name: "Show recent files", control: { type: "toggle", key: "showRecents" } },
 						{
 							name: "Number of recent files",
+							desc: "Obsidian provides up to ten recent files before filtering.",
 							visible: () => this.s.showRecents,
-							control: { type: "slider", key: "maxRecents", min: 3, max: 50, step: 1 },
+							control: { type: "slider", key: "maxRecents", min: 3, max: 10, step: 1 },
 						},
 						{
 							name: "Recent files layout",
@@ -708,22 +709,6 @@ export class HomeSettingTab extends PluginSettingTab {
 							aliases: ["columns", "grid", "buttons", "collapse"],
 							visible: () => this.s.showRecents,
 							control: { type: "dropdown", key: "recentsLayout", options: LAYOUT_OPTIONS },
-						},
-						{
-							name: "Track opened files",
-							desc: "Turn off to stop recording which files you open.",
-							visible: () => this.s.showRecents,
-							control: { type: "toggle", key: "storeRecents" },
-						},
-						{
-							name: "Clear recent files",
-							desc: "Forget every file currently in the list.",
-							visible: () => this.s.showRecents,
-							disabled: () => this.s.recentsStore.length === 0,
-							action: () => {
-								this.s.recentsStore = [];
-								this.save();
-							},
 						},
 					],
 				},

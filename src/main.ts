@@ -1,9 +1,8 @@
-import { Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Plugin, WorkspaceLeaf } from "obsidian";
 import {
 	DEFAULT_SETTINGS,
 	HOME_VIEW_TYPE,
 	type HomeSettings,
-	type RecentFile,
 } from "./types";
 import { HomeView } from "./view";
 import { HomeSettingTab } from "./settings";
@@ -55,7 +54,7 @@ export default class HomeLauncherPlugin extends Plugin {
 		});
 
 		this.registerEvent(
-			this.app.workspace.on("file-open", (file) => { this.trackRecent(file); }),
+			this.app.workspace.on("file-open", () => { this.refreshBlocks(); }),
 		);
 
 		// Keep the blocks honest when files move or disappear.
@@ -106,23 +105,6 @@ export default class HomeLauncherPlugin extends Plugin {
 		}
 	}
 
-	// ── Recents ───────────────────────────────────────────────────────────
-
-	private trackRecent(file: TFile | null): void {
-		if (!file || !this.settings.storeRecents) return;
-		if (this.settings.markdownOnly && file.extension !== "md") return;
-
-		const store: RecentFile[] = this.settings.recentsStore.filter(
-			(entry) => entry.path !== file.path,
-		);
-		store.unshift({ path: file.path, timestamp: Date.now() });
-
-		// Keep a little headroom above maxRecents so deleted files don't shrink the list.
-		this.settings.recentsStore = store.slice(0, Math.max(this.settings.maxRecents * 2, 20));
-		void this.saveSettings({ refresh: false });
-		this.refreshBlocks();
-	}
-
 	// ── Views ─────────────────────────────────────────────────────────────
 
 	private homeViews(): HomeView[] {
@@ -147,7 +129,11 @@ export default class HomeLauncherPlugin extends Plugin {
 		// `any` flow into the settings object.
 		const saved = (await this.loadData()) as Partial<HomeSettings> | null;
 
-		// structuredClone keeps nested defaults (actions, recentsStore) from being
+		// Drop the old per-vault history when importing settings from Home Launcher.
+		if (saved && "storeRecents" in saved) delete saved.storeRecents;
+		if (saved && "recentsStore" in saved) delete saved.recentsStore;
+
+		// structuredClone keeps nested defaults (actions) from being
 		// shared by reference with DEFAULT_SETTINGS and mutated in place.
 		this.settings = Object.assign(structuredClone(DEFAULT_SETTINGS), saved ?? {});
 	}
