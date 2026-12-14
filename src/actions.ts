@@ -440,7 +440,10 @@ class QuickCaptureModal extends Modal {
 			this.value = input.value;
 
 			// Typing [[ opens a note picker, so links point at real notes.
-			const typed = evt instanceof InputEvent && evt.inputType.startsWith("insert");
+			// Read inputType directly rather than with instanceof, which fails for
+			// events from a popped-out window.
+			const inputType = (evt as Partial<InputEvent>).inputType ?? "";
+			const typed = inputType.startsWith("insert");
 			const caret = input.selectionStart ?? 0;
 			if (typed && input.selectionEnd === caret && input.value.slice(caret - 2, caret) === "[[") {
 				this.pickLink(2);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+- Quick capture's `[[` link picker now works reliably in popped-out windows too
+  (fixes a warning from the Obsidian plugin review).
+
 ## 1.5.0
 
 ### New
