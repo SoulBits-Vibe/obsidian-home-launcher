@@ -1,5 +1,6 @@
 import { App, TFile, prepareFuzzySearch, type SearchResult } from "obsidian";
 import type { HomeSettings } from "./types";
+import { isExcluded } from "./excluded";
 
 /** Why a file matched — shown on the row so the result explains itself. */
 export type MatchSource = "name" | "alias" | "heading" | "tag" | "path" | "content";
@@ -75,6 +76,7 @@ export class VaultSearch {
 
 		for (const file of this.app.vault.getFiles()) {
 			if (this.settings.markdownOnly && file.extension !== "md") continue;
+			if (isExcluded(this.app, this.settings, file.path)) continue;
 
 			const byName = fuzzy(file.basename);
 			if (byName) {
@@ -206,7 +208,12 @@ export class VaultSearch {
 		// Most-recently-modified first: the note you want is usually a recent one.
 		const files = this.app.vault
 			.getMarkdownFiles()
-			.filter((f) => !exclude.has(f.path) && f.stat.size <= MAX_CONTENT_BYTES)
+			.filter(
+				(f) =>
+					!exclude.has(f.path) &&
+					f.stat.size <= MAX_CONTENT_BYTES &&
+					!isExcluded(this.app, this.settings, f.path),
+			)
 			.sort((a, b) => b.stat.mtime - a.stat.mtime);
 
 		let found = 0;
@@ -354,6 +361,7 @@ export async function queryOmnisearch(
 		const file = app.vault.getFileByPath(result.path);
 		if (!(file instanceof TFile)) continue;
 		if (settings.markdownOnly && file.extension !== "md") continue;
+		if (isExcluded(app, settings, file.path)) continue;
 
 		const basename = result.basename || file.basename;
 		const nameMatches = findTerms(basename, result.foundWords);

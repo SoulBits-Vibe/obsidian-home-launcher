@@ -30,6 +30,7 @@ and shows its results in the same search box; it does not include or install Omn
 - Note contents are scanned in the background, so you never wait on a body search to see an
   obvious filename hit
 - Optional unresolved links — select one to create the note
+- Honours Obsidian's **Excluded files** setting, like core search does (can be turned off)
 - Built-in search remains self-contained, with no dependency on another search plugin
 - Optional Omnisearch provider — use its index and ranking in the same home-page UI
 - Keyboard driven: `↑ ↓` to navigate, `↵` to open, `Ctrl/Cmd ↵` for a new tab, `Esc` to clear
@@ -49,7 +50,7 @@ Define your own. Each has a label, any Lucide icon, and one action:
 | Open a URL | Any `http` or `https` link |
 
 Buttons can be reordered, and hidden without deleting them. Three styles: pill, icon-only, or
-card grid.
+card grid. Icons are picked from a searchable list that shows each one.
 
 A new page opens with its title selected, the way Obsidian's own new note does, so you can
 name it straight away. Prefer to start in the body? Change **New page cursor** under
@@ -62,7 +63,17 @@ template. If the community Periodic Notes plugin is on with daily notes enabled,
 are used; otherwise the core Daily Notes plugin's. Optionally targets a named heading, adding entries at the end of that
 section so they stay in order. Or point it at any single file instead.
 
-Supports `{{text}}`, `{{time}}` and `{{date}}` in the capture line. Pick 12-hour or 24-hour time, and a date style, from the Time format and Date format dropdowns. For anything else, put a [Moment format](https://momentjs.com/docs/#/displaying/format/) after a colon, such as `{{time:h:mm A}}`.
+Type `[[` in the capture box, or tap the link icon, to pick a note from your vault. The link is
+inserted for you, following your vault's own link settings, so it always points at a real note.
+
+Pick how each line looks from **Capture style**: a timestamped bullet, a task checkbox, a plain
+bullet, or just the text. Choose **Custom** to write your own with `{{text}}`, `{{time}}` and
+`{{date}}`, and pick 12-hour or 24-hour time and a date style from the dropdowns. For anything
+else, put a [Moment format](https://momentjs.com/docs/#/displaying/format/) after a colon, such
+as `{{time:h:mm A}}`.
+
+When capture creates today's note, it fills in your daily note template's `{{date}}`,
+`{{time}}` and `{{title}}` placeholders the same way Daily Notes does.
 
 To capture some other way, such as a Templater template, add a **Run a command** button that
 runs that command instead.
@@ -72,13 +83,17 @@ runs that command instead.
 Point at a note holding quotes or affirmations and one appears above your title, in italic.
 One a day, or random on every open — click to step to the next either way.
 
+No quote file yet? **Create starter file** in the Quote settings writes one with a couple of
+dozen quotes and affirmations, ready to edit.
+
 The file can be written however you like: one per line, `-` bullets, `>` blockquotes, or
 longer entries separated by a `---` rule. Headings and frontmatter are ignored. End a line
 with ` — Author` for attribution.
 
 ### Recent files and bookmarks
 
-Recents are tracked as you open notes. Bookmarks come from Obsidian's core Bookmarks plugin.
+Recent files come from Obsidian's own recent-files list (up to ten), so nothing extra is stored
+or synced. Bookmarks come from Obsidian's core Bookmarks plugin.
 Each block has its own layout: a list, a dropdown that stays folded until you click its
 heading, or cards or pills that fit several entries side by side.
 Both rows support hover preview through the core Page preview plugin, which you can toggle on
@@ -95,6 +110,9 @@ install and enable Omnisearch separately, then choose it under **Search → Sear
 Home Launcher does not bundle or install Omnisearch; if it is unavailable, search falls back
 to the built-in engine.
 
+Settings follow your files: move or rename a note or folder that a setting or button points
+at, and Home Launcher updates it, the way Obsidian updates links.
+
 Built on Obsidian's declarative settings API, so every setting is **findable from Obsidian's
 own settings search**, and paths use real file and folder pickers instead of typed-out text.
 
@@ -104,17 +122,24 @@ own settings search**, and paths use real file and folder pickers instead of typ
 
 | Your Obsidian | Version you get |
 | --- | --- |
-| 1.13.0 and later | **1.2.0** |
+| 1.13.0 and later | **latest** (1.5.0) |
 | 1.11.0 – 1.12.x | **1.0.2** |
 | Older than 1.11 | not supported |
 
 You don't have to pick. Obsidian reads `versions.json` and installs the newest release your
 app can run, so installing from the community browser on 1.12 quietly gets you 1.0.2.
 
-1.0.2 has the same search, buttons, quote, recents and bookmarks. The difference is the
+1.0.2 has the core search, buttons, quote, recents and bookmarks, without later additions. The difference is the
 settings screen: it uses the older API, so settings don't show up in Obsidian's settings
 search and paths are typed by hand rather than picked. Everything on the home page itself is
 identical.
+
+## Commands
+
+- **Open home page** and **Open home page in new tab**
+- **Focus home search** — opens the home page with the cursor in the search box. No hotkey is
+  set; add one under Settings → Hotkeys if you want it.
+- **Create new page** and **Quick capture**
 
 ## Installation
 
@@ -151,8 +176,8 @@ OBSIDIAN_PLUGIN_DIR="/path/to/vault/.obsidian/plugins/home-launcher" npm run bui
   headings and tags.
 - **Reads note contents.** Only when content search is on, and only to find your search terms
   and build the excerpt shown in the result. Large files are skipped to keep typing responsive.
-- **Writes only when you ask.** Creating a page, quick capture, and creating a note from an
-  unresolved link. Nothing is written in the background.
+- **Writes only when you ask.** Creating a page, quick capture, creating a note from an
+  unresolved link, and creating the starter quote file. Nothing is written in the background.
 
 **Nothing leaves your vault.** There are no network requests, no telemetry, no analytics, and
 no external services. Search runs entirely locally and does not depend on any other plugin.

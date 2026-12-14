@@ -1,11 +1,13 @@
 import {
 	App,
+	FuzzySuggestModal,
 	Modal,
 	Notice,
 	TFile,
 	TFolder,
 	normalizePath,
 	moment,
+	setIcon,
 	type PeriodicNotesPeriod,
 } from "obsidian";
 import type { HomeAction, HomeSettings } from "./types";
@@ -22,6 +24,57 @@ interface MomentLike {
 	format(template?: string): string;
 }
 const now = (): MomentLike => (moment as unknown as () => MomentLike)();
+
+/** The file explorer view's own reveal, used by "Reveal file in navigation". */
+interface FileExplorerLike {
+	revealInFolder?(file: TFolder): void;
+}
+
+/** The parts of a moment used to fill template placeholders. */
+interface MomentMath extends MomentLike {
+	clone(): MomentMath;
+	add(amount: number, unit: string): MomentMath;
+	subtract(amount: number, unit: string): MomentMath;
+}
+const nowMath = (): MomentMath => (moment as unknown as () => MomentMath)();
+
+const DATE_UNITS: Record<string, string> = {
+	y: "years",
+	q: "quarters",
+	M: "months",
+	w: "weeks",
+	d: "days",
+	h: "hours",
+	m: "minutes",
+	s: "seconds",
+};
+
+/**
+ * Fills the placeholders a daily note template can use, the same way the
+ * Daily Notes and Periodic Notes plugins do when they create the note:
+ * {{title}}, {{date}}, {{time}}, {{yesterday}}, {{tomorrow}}, plus a format
+ * or offset such as {{date:dddd}} or {{date+1d:YYYY-MM-DD}}.
+ *
+ * Anything else, including Templater's <% %> tags, is left untouched.
+ */
+export function fillDailyTemplate(content: string, notePath: string, format: string): string {
+	const today = nowMath();
+	const title = (notePath.split("/").pop() ?? notePath).replace(/\.md$/i, "");
+
+	return content
+		.replace(
+			/{{\s*(date|time)\s*(?:([+-]\d+)\s*([yqMwdhms]))?\s*(?::\s*([^}]+?))?\s*}}/gi,
+			(_m, kind: string, delta?: string, unit?: string, fmt?: string) => {
+				let when = today.clone();
+				if (delta && unit) when = when.add(parseInt(delta, 10), DATE_UNITS[unit] ?? "days");
+				if (fmt) return when.format(fmt);
+				return kind.toLowerCase() === "time" ? when.format("HH:mm") : when.format(format);
+			},
+		)
+		.replace(/{{\s*title\s*}}/gi, title)
+		.replace(/{{\s*yesterday\s*}}/gi, today.clone().subtract(1, "days").format(format))
+		.replace(/{{\s*tomorrow\s*}}/gi, today.clone().add(1, "days").format(format));
+}
 
 /**
  * Executes an action described by settings data. Every button on the page runs
@@ -217,7 +270,11 @@ export class ActionRunner {
 					normalizePath(templatePath.endsWith(".md") ? templatePath : `${templatePath}.md`),
 				);
 				if (template instanceof TFile) {
-					initial = await this.app.vault.read(template);
+					initial = fillDailyTemplate(
+						await this.app.vault.read(template),
+						path,
+						this.dailyNoteConfig().format,
+					);
 				}
 			}
 		}
@@ -296,14 +353,36 @@ export class ActionRunner {
 			new Notice(`Folder not found: ${path}`);
 			return;
 		}
-		// Obsidian has no "open folder" concept — reveal it in the file explorer.
-		const explorer = this.app.workspace.getLeavesOfType("file-explorer")[0];
-		if (!explorer) {
-			new Notice("File explorer is not open.");
+		void this.revealInExplorer(folder);
+	}
+
+	/**
+	 * Obsidian has no "open folder" concept, so show it in the file explorer.
+	 * If the explorer panel was closed, put it back in the left sidebar first,
+	 * which also expands a collapsed sidebar.
+	 */
+	private async revealInExplorer(folder: TFolder): Promise<void> {
+		if (!this.app.internalPlugins.getPluginById("file-explorer")?.enabled) {
+			new Notice("The file explorer core plugin is turned off.");
 			return;
 		}
-		void this.app.workspace.revealLeaf(explorer);
-		this.app.workspace.trigger("reveal-folder", folder);
+
+		const workspace = this.app.workspace;
+		let explorer = workspace.getLeavesOfType("file-explorer")[0];
+		if (explorer) {
+			await workspace.revealLeaf(explorer);
+		} else {
+			explorer = await workspace.ensureSideLeaf("file-explorer", "left", { reveal: true });
+		}
+
+		// A newly opened panel can still be loading, so make sure it is ready.
+		await explorer.loadIfDeferred();
+		const view = explorer.view as unknown as FileExplorerLike;
+		if (typeof view.revealInFolder === "function") {
+			view.revealInFolder(folder);
+		} else {
+			workspace.trigger("reveal-folder", folder);
+		}
 	}
 
 	private runSearch(query: string): void {
@@ -338,6 +417,7 @@ export class ActionRunner {
 
 class QuickCaptureModal extends Modal {
 	private value = "";
+	private input!: HTMLTextAreaElement;
 
 	constructor(
 		app: App,
@@ -351,16 +431,25 @@ class QuickCaptureModal extends Modal {
 		const { contentEl, titleEl } = this;
 		titleEl.setText("Quick capture");
 
-		const input = contentEl.createEl("textarea", {
+		const input = (this.input = contentEl.createEl("textarea", {
 			cls: "home-launcher-capture-input",
-			attr: { rows: "4", placeholder: "What's on your mind?" },
-		});
+			attr: { rows: "4", placeholder: "What's on your mind? Type [[ to link a note." },
+		}));
 		input.focus();
-		input.addEventListener("input", () => (this.value = input.value));
+		input.addEventListener("input", (evt) => {
+			this.value = input.value;
+
+			// Typing [[ opens a note picker, so links point at real notes.
+			const typed = evt instanceof InputEvent && evt.inputType.startsWith("insert");
+			const caret = input.selectionStart ?? 0;
+			if (typed && input.selectionEnd === caret && input.value.slice(caret - 2, caret) === "[[") {
+				this.pickLink(2);
+			}
+		});
 
 		// Enter submits, Shift+Enter adds a newline.
 		input.addEventListener("keydown", (evt) => {
-			if (evt.key === "Enter" && !evt.shiftKey) {
+			if (evt.key === "Enter" && !evt.shiftKey && !evt.isComposing) {
 				evt.preventDefault();
 				void this.submit();
 			}
@@ -371,8 +460,35 @@ class QuickCaptureModal extends Modal {
 			cls: "home-launcher-capture-target",
 			text: `→ ${this.targetPath}`,
 		});
-		const save = footer.createEl("button", { cls: "mod-cta", text: "Capture" });
+		const actions = footer.createDiv({ cls: "home-launcher-capture-actions" });
+		const link = actions.createEl("button", {
+			cls: "clickable-icon",
+			attr: { "aria-label": "Link a note" },
+		});
+		setIcon(link, "link");
+		link.addEventListener("click", () => { this.pickLink(0); });
+		const save = actions.createEl("button", { cls: "mod-cta", text: "Capture" });
 		save.addEventListener("click", () => void this.submit());
+	}
+
+	/**
+	 * Opens the note picker and inserts a link to the chosen note at the cursor,
+	 * replacing the `replace` characters just before it (the typed "[["). The
+	 * link follows the vault's own link settings, so it matches links made in
+	 * the editor. Closing the picker without a choice leaves the text as it was.
+	 */
+	private pickLink(replace: number): void {
+		const input = this.input;
+		const end = input.selectionStart ?? input.value.length;
+		const start = Math.max(0, end - replace);
+
+		new NotePickerModal(this.app, (file) => {
+			const link = this.app.fileManager.generateMarkdownLink(file, this.targetPath);
+			input.setRangeText(link, start, end, "end");
+			this.value = input.value;
+		}, () => {
+			window.setTimeout(() => { input.focus(); }, 0);
+		}).open();
 	}
 
 	private async submit(): Promise<void> {
@@ -384,5 +500,39 @@ class QuickCaptureModal extends Modal {
 
 	onClose(): void {
 		this.contentEl.empty();
+	}
+}
+
+/** Obsidian's own fuzzy picker, listing the vault's notes. */
+class NotePickerModal extends FuzzySuggestModal<TFile> {
+	constructor(
+		app: App,
+		private onPick: (file: TFile) => void,
+		private onDone: () => void,
+	) {
+		super(app);
+		this.setPlaceholder("Link to a note…");
+		this.setInstructions([
+			{ command: "↑↓", purpose: "to navigate" },
+			{ command: "↵", purpose: "to link" },
+			{ command: "esc", purpose: "to keep typing" },
+		]);
+	}
+
+	getItems(): TFile[] {
+		return this.app.vault.getMarkdownFiles();
+	}
+
+	getItemText(file: TFile): string {
+		return file.path.replace(/\.md$/, "");
+	}
+
+	onChooseItem(file: TFile): void {
+		this.onPick(file);
+	}
+
+	onClose(): void {
+		super.onClose();
+		this.onDone();
 	}
 }

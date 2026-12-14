@@ -181,7 +181,7 @@ export class ConfirmDeleteModal extends Modal {
 }
 
 /** Lucide icon names, matched as you type, each shown with its icon. */
-class IconSuggest extends AbstractInputSuggest<string> {
+export class IconSuggest extends AbstractInputSuggest<string> {
 	protected getSuggestions(query: string): string[] {
 		const q = query.trim().toLowerCase();
 		return getIconIds()

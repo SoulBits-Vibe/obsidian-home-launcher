@@ -678,6 +678,17 @@
 	font-size: var(--font-ui-smaller);
 }
 
+.home-launcher-capture-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+/* Icon setting rows: a live preview of the chosen icon beside the field. */
+.home-launcher-icon-setting .setting-item-control {
+	gap: var(--size-4-2);
+}
+
 /* ── Phone ──────────────────────────────────────────────────────────── */
 
 .home-launcher-view.is-phone {
