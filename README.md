@@ -6,6 +6,10 @@ recent files and bookmarks.
 
 ![The Home Launcher home page](media/screenshot-home.png)
 
+**Use only what you want.** Everything besides the search box is optional: the logo, title,
+quote, buttons, quick capture, recent files, and bookmarks can each be switched on or off with
+one click in settings. Start with a bare search page and add pieces as you go.
+
 ## What's new in 1.5.0
 
 - **Link notes while capturing.** Type `[[` in quick capture to pick a real note.
