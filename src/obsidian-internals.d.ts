@@ -67,6 +67,11 @@ declare module "obsidian" {
 		name: string;
 	}
 
+	interface MetadataCache {
+		/** True for paths matched by Settings → Files and links → Excluded files. */
+		isUserIgnored?(path: string): boolean;
+	}
+
 	interface App {
 		commands: {
 			executeCommandById(id: string): boolean;

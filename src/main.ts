@@ -42,6 +42,12 @@ export default class HomeLauncherPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "focus-search",
+			name: "Focus home search",
+			callback: () => void this.focusHomeSearch(),
+		});
+
+		this.addCommand({
 			id: "new-note",
 			name: "Create new page",
 			callback: () => void new ActionRunner(this.app, this.settings).newNote(),
@@ -86,11 +92,26 @@ export default class HomeLauncherPlugin extends Plugin {
 	async openHome(newTab: boolean): Promise<void> {
 		const existing = this.app.workspace.getLeavesOfType(HOME_VIEW_TYPE);
 		if (!newTab && existing.length) {
-			void this.app.workspace.revealLeaf(existing[0]);
+			await this.app.workspace.revealLeaf(existing[0]);
 			return;
 		}
 		const leaf = this.app.workspace.getLeaf(newTab ? "tab" : false);
 		await leaf.setViewState({ type: HOME_VIEW_TYPE, active: true });
+	}
+
+	/**
+	 * Opens the home page (reusing an open one) and puts the cursor in its
+	 * search box. No hotkey is set by default; people can add their own.
+	 */
+	async focusHomeSearch(): Promise<void> {
+		await this.openHome(false);
+		const leaf = this.app.workspace.getLeavesOfType(HOME_VIEW_TYPE)[0];
+		if (!leaf) return;
+		await leaf.loadIfDeferred();
+		if (leaf.view instanceof HomeView) {
+			const view = leaf.view;
+			window.setTimeout(() => { view.focusSearch(); }, 0);
+		}
 	}
 
 	/**
@@ -129,7 +150,8 @@ export default class HomeLauncherPlugin extends Plugin {
 		// `any` flow into the settings object.
 		const saved = (await this.loadData()) as Partial<HomeSettings> | null;
 
-		// Drop the old per-vault history when importing settings from Home Launcher.
+		// Versions before 1.4.1 kept their own recent-file history in settings.
+		// Recents now come from Obsidian, so drop the old history if present.
 		if (saved && "storeRecents" in saved) delete saved.storeRecents;
 		if (saved && "recentsStore" in saved) delete saved.recentsStore;
 

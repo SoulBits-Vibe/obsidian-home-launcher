@@ -18,6 +18,7 @@ import {
 	type MatchSource,
 } from "./search";
 import { ActionRunner } from "./actions";
+import { isExcluded } from "./excluded";
 import { ButtonEditModal, ConfirmDeleteModal } from "./button-modal";
 import { parseQuotes, pickQuote, type Quote } from "./quotes";
 import type HomeLauncherPlugin from "./main";
@@ -118,6 +119,12 @@ export class HomeView extends ItemView {
 		this.search = new VaultSearch(this.app, this.plugin.settings);
 		this.runner = new ActionRunner(this.app, this.plugin.settings);
 		this.render();
+	}
+
+	/** Put the cursor in the search box, for the "Focus home search" command. */
+	focusSearch(): void {
+		this.inputEl?.focus();
+		this.inputEl?.select();
 	}
 
 	/** Cheaper refresh for vault events: only the recents/bookmarks blocks. */
@@ -731,7 +738,12 @@ export class HomeView extends ItemView {
 		const s = this.plugin.settings;
 		const files = this.app.workspace.getLastOpenFiles()
 			.map((path) => this.app.vault.getFileByPath(path))
-			.filter((file): file is TFile => file !== null && (!s.markdownOnly || file.extension === "md"))
+			.filter(
+				(file): file is TFile =>
+					file !== null &&
+					(!s.markdownOnly || file.extension === "md") &&
+					!isExcluded(this.app, s, file.path),
+			)
 			.slice(0, s.maxRecents);
 
 		const layout = s.recentsLayout;

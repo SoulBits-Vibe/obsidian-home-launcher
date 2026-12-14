@@ -1,13 +1,19 @@
 import {
 	App,
 	type ExtraButtonComponent,
+	Notice,
 	PluginSettingTab,
+	TFile,
+	moment,
+	normalizePath,
+	setIcon,
 	type SettingDefinitionItem,
 	type SettingDefinitionList,
 	type SettingDefinitionPage,
 	type SettingGroupItem,
-	type TFile,
 } from "obsidian";
+import { IconSuggest } from "./button-modal";
+import { STARTER_QUOTES } from "./quotes";
 import type HomeLauncherPlugin from "./main";
 import { ActionRunner } from "./actions";
 import type { ActionKind, BlockLayout, HomeAction, HomeSettings } from "./types";
@@ -49,6 +55,14 @@ const LAYOUT_DESC =
 	"Dropdown folds the list away until you click its heading. " +
 	"Cards and pills fit more entries side by side.";
 
+/**
+ * Ready-made capture line formats, offered as a dropdown so most people never
+ * see the {{placeholder}} syntax. Anything else shows as "Custom".
+ */
+const CAPTURE_PRESETS = ["- {{time}}: {{text}}", "- [ ] {{text}}", "- {{text}}", "{{text}}"];
+const CAPTURE_STYLE_KEY = "captureStyle";
+const CUSTOM = "custom";
+
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
 
 /** Fields of a button that are editable through a control key. */
@@ -76,6 +90,9 @@ export class HomeSettingTab extends PluginSettingTab {
 	 * only be made from the list itself.
 	 */
 	private frozenPageNames = new Map<string, string>();
+
+	/** Custom was picked for the capture line, even if it still matches a preset. */
+	private customCapture = false;
 
 	/** True while this tab is rebuilding after its own edit. */
 	private rebuilding = false;
@@ -116,6 +133,10 @@ export class HomeSettingTab extends PluginSettingTab {
 					return action.enabled !== false;
 			}
 		}
+		if (key === CAPTURE_STYLE_KEY) {
+			if (this.customCapture) return CUSTOM;
+			return CAPTURE_PRESETS.includes(this.s.quickCaptureFormat) ? this.s.quickCaptureFormat : CUSTOM;
+		}
 		return (this.s as unknown as Record<string, unknown>)[key];
 	}
 
@@ -129,6 +150,10 @@ export class HomeSettingTab extends PluginSettingTab {
 				}
 				this.applyButtonField(action, match[2] as ButtonField, value);
 			}
+		} else if (key === CAPTURE_STYLE_KEY) {
+			// Custom keeps the current line, so it can be edited in the box below.
+			this.customCapture = value === CUSTOM;
+			if (!this.customCapture) this.s.quickCaptureFormat = String(value);
 		} else {
 			(this.s as unknown as Record<string, unknown>)[key] = value;
 		}
@@ -219,13 +244,12 @@ export class HomeSettingTab extends PluginSettingTab {
 								options: { none: "None", icon: "Icon", image: "Image" },
 							},
 						},
-						{
-							name: "Icon name",
-							desc: "Lucide icon name, such as house, sparkles or library.",
-							aliases: ["lucide", "icon"],
-							visible: () => this.s.logoKind === "icon",
-							control: { type: "text", key: "logoIcon" },
-						},
+						this.iconRow(
+							"Icon",
+							"Start typing to pick from Obsidian's icons, such as house, sparkles or library.",
+							"logoIcon",
+							() => this.s.logoKind === "icon",
+						),
 						{
 							name: "Image",
 							desc: "An image from your vault.",
@@ -329,6 +353,15 @@ export class HomeSettingTab extends PluginSettingTab {
 							control: { type: "file", key: "quoteFile" },
 						},
 						{
+							name: "Starter quote file",
+							desc:
+								"Creates a note with ready-made quotes and affirmations, " +
+								"already in the right format, and uses it. Edit it however you like.",
+							aliases: ["affirmation", "starter", "example"],
+							visible: () => this.s.showQuote,
+							action: () => { void this.createStarterQuotes(); },
+						},
+						{
 							name: "Rotation",
 							desc: "Click the quote to step to the next one either way.",
 							visible: () => this.s.showQuote,
@@ -427,6 +460,14 @@ export class HomeSettingTab extends PluginSettingTab {
 							control: { type: "toggle", key: "showMatchSource" },
 						},
 						{
+							name: "Skip excluded files",
+							desc:
+								"Leave out files listed under Files and links → Excluded files, " +
+								"as Obsidian's own search does. Also applies to recent files.",
+							aliases: ["exclude", "ignore", "hidden"],
+							control: { type: "toggle", key: "respectExcludedFiles" },
+						},
+						{
 							name: "Only Markdown files",
 							desc: "Only search Markdown files, ignoring attachments.",
 							control: { type: "toggle", key: "markdownOnly" },
@@ -510,12 +551,7 @@ export class HomeSettingTab extends PluginSettingTab {
 				control: { type: "toggle", key: buttonKey(action, "enabled") },
 			},
 			{ name: "Label", control: { type: "text", key: buttonKey(action, "label") } },
-			{
-				name: "Icon",
-				desc: "Lucide icon name.",
-				aliases: ["lucide"],
-				control: { type: "text", key: buttonKey(action, "icon") },
-			},
+			this.iconRow("Icon", "Start typing to pick an icon.", buttonKey(action, "icon")),
 			{
 				name: "Does",
 				control: {
@@ -627,12 +663,6 @@ export class HomeSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Delete a button from inside its own page. Obsidian has no API to leave a
-	 * sub-page, and rebuilding while the deleted page is open blanks the pane
-	 * (see frozenPageNames), so step back to the list first via the page's own
-	 * back control, then remove the button.
-	 */
-	/**
 	 * Move a button one place from inside its own page. Obsidian draws no drag
 	 * handles on list rows that open a page, so onReorder alone is unreachable.
 	 * Not save(): that releases frozen page names, and this page stays open.
@@ -647,6 +677,12 @@ export class HomeSettingTab extends PluginSettingTab {
 		this.rebuild();
 	}
 
+	/**
+	 * Delete a button from inside its own page. Obsidian has no API to leave a
+	 * sub-page, and rebuilding while the deleted page is open blanks the pane
+	 * (see frozenPageNames), so step back to the list first via the page's own
+	 * back control, then remove the button.
+	 */
 	private deleteButton(action: HomeAction, fromEl: HTMLElement): void {
 		findBackControl(fromEl)?.click();
 		this.s.actions = this.s.actions.filter((a) => a.id !== action.id);
@@ -684,6 +720,95 @@ export class HomeSettingTab extends PluginSettingTab {
 			options[c.id] = c.name;
 		}
 		return options;
+	}
+
+	/**
+	 * A text box for a Lucide icon name, with suggestions shown as icons and a
+	 * preview of the current one. Saved when a suggestion is picked or the box
+	 * loses focus, not per keystroke, so the row is not redrawn mid-typing.
+	 */
+	private iconRow(
+		name: string,
+		desc: string,
+		key: string,
+		visible?: () => boolean,
+	): SettingGroupItem {
+		return {
+			name,
+			desc,
+			aliases: ["lucide", "icon"],
+			visible,
+			render: (setting) => {
+				setting.settingEl.addClass("home-launcher-icon-setting");
+				const preview = setting.controlEl.createDiv({ cls: "home-launcher-icon-preview" });
+				const show = (icon: string) => {
+					preview.empty();
+					setIcon(preview, icon || "circle");
+				};
+				const current = this.textValue(key);
+				show(current);
+
+				setting.addText((t) => {
+					t.setValue(current).setPlaceholder("Search icons");
+					t.onChange((v) => { show(v.trim()); });
+					const commit = (icon: string) => {
+						if (icon.trim() !== this.textValue(key)) {
+							void this.setControlValue(key, icon);
+						}
+					};
+					t.inputEl.addEventListener("change", () => { commit(t.getValue()); });
+					const suggest = new IconSuggest(this.app, t.inputEl).onSelect((icon) => {
+						t.setValue(icon);
+						show(icon);
+						suggest.close();
+						commit(icon);
+					});
+				});
+			},
+		};
+	}
+
+	private textValue(key: string): string {
+		const value = this.getControlValue(key);
+		return typeof value === "string" ? value : "";
+	}
+
+	/** Capture presets, each labelled with an example in the chosen time format. */
+	private captureStyleOptions(): Record<string, string> {
+		const time = (moment as unknown as (t: string, f: string) => { format(f: string): string })(
+			"14:05",
+			"HH:mm",
+		).format(this.s.captureTimeFormat || "HH:mm");
+		return {
+			[CAPTURE_PRESETS[0]]: `- ${time}: Call mom`,
+			[CAPTURE_PRESETS[1]]: "- [ ] Call mom (task)",
+			[CAPTURE_PRESETS[2]]: "- Call mom",
+			[CAPTURE_PRESETS[3]]: "Call mom (just the text)",
+			[CUSTOM]: "Custom…",
+		};
+	}
+
+	/**
+	 * Writes the starter quote note where new notes normally go, under a name
+	 * that is not taken yet, so an existing note is never overwritten.
+	 */
+	private async createStarterQuotes(): Promise<void> {
+		const parent = this.app.fileManager.getNewFileParent("");
+		const dir = parent.path === "/" ? "" : `${parent.path}/`;
+		let path = normalizePath(`${dir}Quotes.md`);
+		for (let n = 1; this.app.vault.getAbstractFileByPath(path); n++) {
+			path = normalizePath(`${dir}Quotes ${n}.md`);
+		}
+
+		try {
+			const file = await this.app.vault.create(path, STARTER_QUOTES);
+			if (!(file instanceof TFile)) return;
+			await this.setControlValue("quoteFile", file.path);
+			new Notice(`Created ${file.path}. Edit it any time.`);
+		} catch (err) {
+			console.error("Home Launcher: could not create the starter quote file", err);
+			new Notice("Could not create the starter quote file.");
+		}
 	}
 
 	private listsPage(): SettingDefinitionPage {
@@ -825,8 +950,19 @@ export class HomeSettingTab extends PluginSettingTab {
 							control: { type: "text", key: "captureHeading", placeholder: "Log" },
 						},
 						{
+							name: "Capture style",
+							desc: "What each captured line looks like.",
+							aliases: ["format", "task", "checkbox", "capture line"],
+							control: {
+								type: "dropdown",
+								key: CAPTURE_STYLE_KEY,
+								options: this.captureStyleOptions(),
+							},
+						},
+						{
 							name: "Time format",
 							desc: "How the time looks in each capture.",
+							visible: () => this.s.quickCaptureFormat.includes("{{time"),
 							control: {
 								type: "dropdown",
 								key: "captureTimeFormat",
@@ -840,6 +976,7 @@ export class HomeSettingTab extends PluginSettingTab {
 						{
 							name: "Date format",
 							desc: "How the date looks, if your capture line includes it.",
+							visible: () => this.s.quickCaptureFormat.includes("{{date"),
 							control: {
 								type: "dropdown",
 								key: "captureDateFormat",
@@ -853,10 +990,12 @@ export class HomeSettingTab extends PluginSettingTab {
 							},
 						},
 						{
-							name: "Capture line",
+							name: "Custom capture line",
 							desc:
-								"What each capture looks like. {{time}} is the time, {{date}} is the date, " +
-								"and {{text}} is what you typed. The default works for most people.",
+								"{{time}} is the time, {{date}} is the date, " +
+								"and {{text}} is what you typed.",
+							visible: () =>
+								this.customCapture || !CAPTURE_PRESETS.includes(this.s.quickCaptureFormat),
 							control: {
 								type: "text",
 								key: "quickCaptureFormat",

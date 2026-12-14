@@ -24,10 +24,7 @@ export interface HomeAction {
 	target: string;
 	/**
 	 * Hidden buttons stay in settings but do not render, so switching one off
-	 * never means rebuilding it later. Treated as true when absent.
-	 */
-	/**
-	 * Optional because buttons saved before this flag existed have no value for
+	 * never means rebuilding it later. Optional because buttons saved before this flag existed have no value for
 	 * it. Absent means visible, so `enabled !== false` is the correct test —
 	 * a bare truthiness check would silently hide every pre-existing button.
 	 */
@@ -96,6 +93,8 @@ export interface HomeSettings {
 	showPath: boolean;
 	highlightWithAccent: boolean;
 	showShortcutHints: boolean;
+	/** Leave out files matched by Obsidian's own "Excluded files" setting. */
+	respectExcludedFiles: boolean;
 
 	// ── Actions ───────────────────────────────────────────────────────────
 	showActions: boolean;
@@ -164,6 +163,7 @@ export const DEFAULT_SETTINGS: HomeSettings = {
 	showPath: true,
 	highlightWithAccent: true,
 	showShortcutHints: true,
+	respectExcludedFiles: true,
 
 	showActions: true,
 	actionStyle: "pill",

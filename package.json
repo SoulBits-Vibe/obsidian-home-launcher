@@ -1,6 +1,6 @@
 {
   "name": "obsidian-home-launcher",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Custom home page and start page for your vault: a search tab and launcher that replaces new tabs.",
   "main": "main.js",
   "type": "module",
@@ -18,7 +18,7 @@
     "esbuild": "^0.24.0",
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.4.1",
-    "obsidian": "latest",
+    "obsidian": "1.13.1",
     "tslib": "^2.8.1",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.65.0"
