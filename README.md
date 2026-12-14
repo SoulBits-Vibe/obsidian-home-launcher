@@ -2,13 +2,10 @@
 
 A home page for [Obsidian](https://obsidian.md) that replaces blank new tabs. It gives you a
 fast search across your vault, buttons you set up yourself, a quote of the day, and your
-recent files and bookmarks.
+recent files and bookmarks. **Use only what you want:** everything besides the search box can
+be switched on or off with one click in settings.
 
 ![The Home Launcher home page](media/screenshot-home.png)
-
-**Use only what you want.** Everything besides the search box is optional: the logo, title,
-quote, buttons, quick capture, recent files, and bookmarks can each be switched on or off with
-one click in settings. Start with a bare search page and add pieces as you go.
 
 ## What's new in 1.5.0
 
